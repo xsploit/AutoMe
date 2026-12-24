@@ -1,0 +1,11 @@
+{
+  "name": "autome",
+  "version": "0.2.0",
+  "description": "Read one native Codex desktop suggestion with Windows OCR. Preview only.",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "AutoMe",
+    "shortDescription": "Preview native autocomplete without sending it."
+  }
+}

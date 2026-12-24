@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>AutoMe · Turn viewer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#edf1f4;background:#101318;font:16px/1.45 system-ui,sans-serif;--mint:#91edc4;--peach:#ffae84;--ice:#93bcff;--muted:#a5b0be;--line:#343b45}
+main{width:min(100%,1040px);margin:auto;padding:25px 36px}header,.row,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{padding-bottom:20px;border-bottom:1px solid var(--line)}.brand{font-size:28px;letter-spacing:-1.5px;font-weight:760}.right{margin-left:auto}
+small,.tag,#origin{font:600 12px/1.5 ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted)}#origin{color:var(--mint);background:#1c352e;padding:5px 10px;border-radius:5px}
+button{background:#20252d;color:inherit;border:1px solid #3c4450;border-radius:8px;font-weight:620;font-size:14px;min-height:37px;padding:7px 14px;cursor:pointer}button:hover{border-color:#c2d2e4}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button:disabled{opacity:.45;cursor:default}
+#goal{margin:6px 0 22px;font-weight:625;font-size:clamp(21px,3.1vw,30px);letter-spacing:-.8px;line-height:1.24}#goal,article p,#reason{overflow-wrap:anywhere;white-space:pre-wrap}
+nav{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:22px}nav button{text-align:left;background:none;border:0;border-radius:0;padding:10px 0 0;border-top:4px solid #363e49;color:#909dac;display:flex;align-items:center;gap:8px}
+nav button[aria-current=true]{color:#fff;border-color:var(--mint)}nav button.done{border-color:#568b78;color:#c3d4cd}nav button:disabled{opacity:1;color:#727d8a}
+nav span{font:13px ui-monospace,Consolas,monospace}article{padding:21px 24px;background:#1b2028;border:1px solid var(--line);border-radius:14px;min-width:0}article p{font-size:20px;line-height:1.4;margin:8px 0 0;letter-spacing:-.25px}
+h2{font-size:20px;margin:0;letter-spacing:-.4px}.icon{background:var(--accent);color:#121b21;width:30px;height:30px;display:grid;place-items:center;font-weight:850;border-radius:9px}.role{color:var(--accent)}
+#pair{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}#reply{margin-top:18px}#next{border-color:#35594e;background:#152722;display:flex;flex-direction:column}#next p{margin:19px 0;color:#c6f8df}#handoff{color:var(--mint);margin-top:auto;font-size:14px;font-weight:620}
+#super{display:grid;grid-template-columns:190px 1fr;align-items:center;gap:14px;min-height:83px;border-block:1px solid var(--line);margin:18px 0;color:var(--muted);padding:12px 0}
+#verdict{font-size:16px;font-weight:680;color:#f0d591}#reason{font-size:15px}#play{background:var(--mint);color:#12221c;border-color:var(--mint);min-width:96px}
+footer p{color:var(--muted);font-size:13px;margin:0}#input{font-size:14px;margin:20px 0 0;color:var(--muted)}details{margin-top:15px;color:var(--muted);font-size:14px}summary{cursor:pointer}#input:empty{display:none}.kicker{margin-top:20px}
+@media(max-width:710px){main{padding:18px}#pair,#super{grid-template-columns:1fr}article{padding:16px}article p{font-size:18px}nav button{flex-direction:column;font-size:12px;gap:4px}#super{gap:4px}footer p.right{margin:0}header .right{width:100%;margin:0}#origin{margin-left:auto}}
+</style></head>
+<body><main>
+<header><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#91edc4"/><path d="M9 26L19 10L29 26M14 22H25M24 10L30 10L30 16" fill="none" stroke="#101318" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="brand">AutoMe</div><div id="origin">Sample replay</div><div class="right row"><button id="home" hidden>Back to demo</button><button id="watch">Follow run folder</button></div></header>
+<div class="row kicker"><small>Original goal</small><small id="count" class="right"></small></div><h1 id="goal"></h1>
+<nav aria-label="Choose turn" id="steps"></nav>
+<div id="pair" aria-live="polite">
+<article id="current"><div class="row"><span class="icon" id="mark"></span><h2 id="who"></h2><small id="role" class="role right"></small></div><div id="input"></div><p id="reply"></p></article>
+<article id="next"><small style="color:var(--mint)">Autocomplete</small><p id="draft"></p><div id="handoff"></div></article>
+</div>
+<section id="super"><div><small>GPT supervisor</small><div id="verdict"></div></div><div id="reason"></div></section>
+<footer><button id="play">Play</button><button id="back">← Back</button><button id="forward">Next →</button><p id="note" class="right">Illustrative example · No model calls</p></footer>
+<details><summary>How this works</summary><p>Each prediction is a possible next prompt. Claude and Codex alternate. GPT reviews the run at turns three and six, or earlier if a suggestion is held. The example shows automatic handoffs in GPT mode. The public workflow defaults to asking you first.</p>
+<p>To watch a real run in Edge or Chrome, choose its individual folder under t3-autome/runs. The viewer reads only numbered turn files and decisions locally. No uploads, messages or approvals. The selected folder may contain private text. Reopen the page to disconnect.</p></details>
+</main>
+<script>
+const $=id=>document.getElementById(id), set=(id,s)=>$(id).textContent=s;
+const goal='Write a two-line welcome sign for a tool library.';
+const script=[
+ ['Borrow a tool. Build something new.\nAsk our team how to get started.','Can we make it clear that borrowing is free?'],
+ ['Say “Borrow tools for free” up front. Keep the second line for the first step.','Try it with a little more personality.'],
+ ['Big plans? Borrow tools for free.\nAsk at the desk to get started.','What if the desk is closed?','CONTINUE','The copy works during opening hours. One more pass can cover visitors who arrive later.'],
+ ['The desk might be closed. Give visitors a way to start without waiting.','Use the QR code on the sign instead.'],
+ ['Big plans? Borrow tools for free.\nScan the QR code to get started.','Does that still work for someone without a phone?'],
+ ['Big plans? Borrow tools for free.\nScan the code or ask at the desk.','Should we try a longer version too?','STOP','The sign fits two lines and covers both ways to start. The six-turn limit has been reached.']
+];
+const demo=script.map(([answer,suggestion,decision,reason],i)=>({turn:i+1,provider:i%2?'Codex':'Claude',prompt:i?script[i-1][1]:goal,answer,event:{suggestion},decision,reason}));
+let turns=demo, index=0, timer=null, handle=null, generation=0, following=true;
+function pause(){clearInterval(timer);timer=null;set('play',handle?'Latest':'Play')}
+function jump(i){pause();following=false;index=i;paint()}
+function paint(){
+ const t=turns[index],n=index+1,isClaude=t.provider==='Claude',next=turns[n],q=t.event?.suggestion||'';
+ set('goal',turns[0].prompt);set('count','Turn '+n+' / 6');
+ $('steps').replaceChildren(...Array.from({length:6},(_,i)=>{
+   const b=document.createElement('button'),k=document.createElement('span');
+   k.textContent='0'+(i+1);b.append(k,i%2?'Codex':'Claude');b.disabled=i>=turns.length;
+   b.className=i<index?'done':'';b.setAttribute('aria-current',String(i===index));b.onclick=()=>jump(i);return b
+ }));
+ $('current').style.setProperty('--accent',isClaude?'var(--peach)':'var(--ice)');
+ set('who',t.provider);set('mark',isClaude?'Cl':'Co');set('role',isClaude?'Worker':'Reviewer');
+ set('input',index?'Prompt · '+t.prompt:'');set('reply',t.answer);set('draft',q||'No suggestion received.');
+ set('handoff',next ? (next.source==='human'?'Edited by user → ':next.prompt===q?'Passed to ':'New input → ')+next.provider :
+ n===6?'Turn limit reached · Unsent':!q?'No handoff':t.decision&&t.decision!=='CONTINUE'?'Held · Unsent':'No handoff recorded');
+ set('verdict',t.decision|| (n%3===0?'Awaiting decision':'Next check · Turn '+(n<3?3:6)));
+ set('reason',t.reason || (n%3===0?'Waiting for a decision record.':'The next prompt comes from the current turn’s autocomplete. A missing or repeated suggestion pauses the run.'));
+ $('back').disabled=index===0;$('forward').disabled=!next;
+}
+$('play').onclick=()=>{
+ if(handle){following=true;index=turns.length-1;paint();return}
+ if(timer){pause();return}
+ if(index===turns.length-1){index=0;paint()}
+ set('play','Pause');timer=setInterval(()=>{index++;paint();if(index>=turns.length-1)pause()},3500);
+};
+$('back').onclick=()=>jump(Math.max(0,index-1));$('forward').onclick=()=>jump(Math.min(index+1,turns.length-1));
+$('home').onclick=()=>{generation++;handle=null;turns=demo;$('home').hidden=true;set('origin','Sample replay');set('note','Illustrative example · No model calls');jump(0)};
+async function read(folder,name){
+ try{
+  const h=await folder.getFileHandle(name+'.json'), file=await h.getFile();
+  if(file.size>1000000)throw Error('Oversize record');
+  return JSON.parse(await file.text());
+ }catch(e){if(e.name==='NotFoundError')return null;throw e}
+}
+async function poll(folder,token){
+ try{
+  const list=[];
+  for(let i=1;i<=6;i++){
+   const x=await read(folder,i);if(!x)break;
+   if(x.turn!==i || typeof x.id!=='string' || (i>1&&x.id!==list[0].id) || !['Claude','Codex'].includes(x.provider) ||
+     typeof x.prompt!=='string'||typeof x.answer!=='string'||(x.event&&typeof x.event.suggestion!=='string'))throw Error('Unexpected record');
+   const v=await read(folder,'decision-'+i);
+   list.push({...x,decision:v?.decision,reason:v?.reason});
+  }
+  if(token!==generation)return;
+  if(!list.length){set('note','Waiting for 1.json · Demo still shown');return}
+  if(following)index=list.length-1;else index=Math.min(index,list.length-1);
+  turns=list;set('origin','Local run');set('note','Read only · '+list.length+' turns on disk');paint();
+ }catch(e){if(token===generation)set('note','Cannot read this run yet. Check the folder and its permissions.')}
+ finally{if(token===generation)setTimeout(()=>poll(folder,token),1800)}
+}
+$('watch').onclick=async()=>{
+ pause();
+ if(!window.showDirectoryPicker){set('note','Folder access requires desktop Edge or Chrome.');return}
+ try{
+  const dir=await window.showDirectoryPicker({mode:'read'});
+  handle=dir;turns=demo;index=0;following=true;$('home').hidden=false;set('origin','Sample replay');pause();paint();poll(dir,++generation);
+ }catch(e){if(e.name!=='AbortError')set('note','Folder access unavailable. Try opening locally in Edge.')}
+};
+paint();
+</script></body></html>

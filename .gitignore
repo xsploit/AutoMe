@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.zip
+*.path
+*.user
+*.log
+*.dll
+*.exe
+*.pdb
+.test-home/
+AutoMe verification */
+relay/bin/
+relay/obj/
+t3-autome/runs/
+dist/
+.env*

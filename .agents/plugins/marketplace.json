@@ -1,0 +1,10 @@
+{
+  "name": "autome-local",
+  "interface": {"displayName": "AutoMe Local"},
+  "plugins": [{
+    "name": "autome",
+    "source": {"source": "local", "path": "./plugins/autome"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Productivity"
+  }]
+}

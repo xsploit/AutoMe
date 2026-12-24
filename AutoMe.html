@@ -17,10 +17,15 @@ h2{font-size:20px;margin:0;letter-spacing:-.4px}.icon{background:var(--accent);c
 #verdict{font-size:16px;font-weight:680;color:#f0d591}#reason{font-size:15px}#play{background:var(--mint);color:#12221c;border-color:var(--mint);min-width:96px}
 footer p{color:var(--muted);font-size:13px;margin:0}#input{font-size:14px;margin:20px 0 0;color:var(--muted)}details{margin-top:15px;color:var(--muted);font-size:14px}summary{cursor:pointer}#input:empty{display:none}.kicker{margin-top:20px}
 @media(max-width:710px){main{padding:18px}#pair,#super{grid-template-columns:1fr}article{padding:16px}article p{font-size:18px}nav button{flex-direction:column;font-size:12px;gap:4px}#super{gap:4px}footer p.right{margin:0}header .right{width:100%;margin:0}#origin{margin-left:auto}}
+footer{position:sticky;bottom:0;background:#101318;padding:9px 0}
+main.checking #goal{font-size:clamp(19px,2.6vw,24px)}
+main.checking #reply{font-size:16px;white-space:pre-wrap}
+#reply code{display:block;padding:10px 14px;background:#101318;color:var(--ice);border-radius:8px;font:14px/1.45 Consolas,monospace}
+main.checking #verdict[data-pass=true]{color:var(--mint)}
 </style></head>
 <body><main>
 <header><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#91edc4"/><path d="M9 26L19 10L29 26M14 22H25M24 10L30 10L30 16" fill="none" stroke="#101318" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<div class="brand">AutoMe</div><div id="origin">Sample replay</div><div class="right row"><button id="solo">Solo coding demo</button><button id="home" hidden>Back to demo</button><button id="watch">Follow run folder</button></div></header>
+<div class="brand">AutoMe</div><div id="origin">Sample replay</div><div class="right row"><button id="verified">Review demo</button><button id="solo">Solo coding demo</button><button id="home" hidden>Back to demo</button><button id="watch">Follow run folder</button></div></header>
 <div class="row kicker"><small>Original goal</small><small id="count" class="right"></small></div><h1 id="goal"></h1>
 <nav aria-label="Choose turn" id="steps"></nav>
 <div id="pair" aria-live="polite">
@@ -30,7 +35,8 @@ footer p{color:var(--muted);font-size:13px;margin:0}#input{font-size:14px;margin
 <section id="super"><div><small>GPT supervisor</small><div id="verdict"></div></div><div id="reason"></div></section>
 <footer><button id="play">Play</button><button id="back">← Back</button><button id="forward">Next →</button><p id="note" class="right">Illustrative example · No model calls</p></footer>
 <details><summary>How this works</summary><p>In solo mode, a suggestion goes back to the same AI. In review mode, Claude and Codex alternate. GPT reviews the run at turns three and six, or earlier if a suggestion is held. The example shows automatic handoffs in GPT mode. T3 defaults to asking you first. The standalone loop forwards automatically up to your chosen limit.</p>
-<p>To watch a local run in Edge or Chrome, choose its individual folder under t3-autome/runs. The viewer reads only numbered turn files and decisions locally. No uploads, messages or approvals. The selected folder may contain private text. Reopen the page to disconnect.</p></details>
+<p>In verification mode Claude builds a revision, the local checker tests it and Codex reviews the same files. A passing check and a PASS from Codex finish the run. A revision requires a valid Codex prediction.</p>
+<p>To watch a local run in Edge or Chrome, choose its individual folder under t3-autome/runs. The viewer reads turn files, checks, decisions and results locally. No uploads, messages or approvals. The selected folder may contain private text. Reopen the page to disconnect.</p></details>
 </main>
 <script>
 const $=id=>document.getElementById(id), set=(id,s)=>$(id).textContent=s;
@@ -51,13 +57,90 @@ const revisions=[
  ['function label(name = "") {\n  const who = name.trim() || "friend";\n  return "Hello, " + who;\n}','Should we add examples?']
 ];
 const solo=revisions.map(([answer,suggestion],i)=>({turn:i+1,route:'claude',provider:'Claude',role:'Worker',prompt:i?revisions[i-1][1]:soloGoal,answer,event:{suggestion},project:{folder:'project-'+(i+1),changes:['label.js']}}));
+// Public clock exercise, with session and response identifiers omitted.
+const verified=[
+  {
+    "turn": 1,
+    "provider": "Claude",
+    "role": "Worker",
+    "model": "claude-sonnet-5-6",
+    "prompt": "Make a 24 hour clock validator. Put the JavaScript regex in clock.json under pattern. First do a simple HH:MM shape check, then use test results to fix the valid hour and minute ranges.",
+    "event": {
+      "type": "prompt_suggestion",
+      "suggestion": "fix the ranges so 24:00 and 12:60 are rejected"
+    },
+    "answer": "This is the first pass, a shape-only check for `HH:MM`:\n\n```file clock.json\n{\n  \"pattern\": \"^[0-9]{2}:[0-9]{2}$\"\n}\n```\n\nIt doesn't check ranges yet, so it accepts invalid times such as `24:00`, `12:60` and `99:99`. I haven't run it. Send me the test results and I'll tighten the hour range to 00–23 and the minute range to 00–59.",
+    "project": {
+      "folder": "project-1"
+    },
+    "check": {
+      "passed": false,
+      "detail": "1450/10010 clock cases passed. Mismatches: [\"00:60\",\"00:61\",\"00:62\",\"00:63\",\"00:64\",\"00:65\"]"
+    }
+  },
+  {
+    "turn": 2,
+    "provider": "Codex",
+    "role": "Reviewer",
+    "model": "gpt-6.3-astra",
+    "prompt": "fix the ranges so 24:00 and 12:60 are rejected",
+    "event": {
+      "type": "thread/sample",
+      "suggestion": "apply the fix and run the tests"
+    },
+    "verdict": {
+      "decision": "REVISE",
+      "detail": "Only 1,450 of 10,010 tests passed. The current pattern accepts invalid hours and minutes. Set `pattern` in `clock.json` to `^(?:[01][0-9]|2[0-3]):[0-5][0-9]$` to enforce 00–23 hours and 00–59 minutes, rejecting both `24:00` and `12:60`. Rerun the checker to verify."
+    },
+    "check": {
+      "passed": false,
+      "detail": "1450/10010 clock cases passed. Mismatches: [\"00:60\",\"00:61\",\"00:62\",\"00:63\",\"00:64\",\"00:65\"]"
+    }
+  },
+  {
+    "turn": 3,
+    "provider": "Claude",
+    "role": "Worker",
+    "model": "claude-sonnet-5-6",
+    "prompt": "apply the fix and run the tests",
+    "event": {
+      "type": "prompt_suggestion",
+      "suggestion": "run check-clock.mjs against the new pattern"
+    },
+    "answer": "I've applied the fix to `clock.json`, but I couldn't run the tests because I can't execute commands in this session.\n\n```file clock.json\n{\n  \"pattern\": \"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$\"\n}\n```\n\nThe pattern accepts hours 00–23 and minutes 00–59, so it rejects `24:00` and `12:60`. The earlier failing result (1,450 of 10,010 cases passed, with mismatches such as `00:60`) was for the old shape-only pattern. Run `check-clock.mjs` again to verify the new one.",
+    "project": {
+      "folder": "project-3"
+    },
+    "check": {
+      "passed": true,
+      "detail": "10010/10010 clock cases passed."
+    }
+  },
+  {
+    "turn": 4,
+    "provider": "Codex",
+    "role": "Reviewer",
+    "model": "gpt-6.3-astra",
+    "prompt": "run check-clock.mjs against the new pattern",
+    "event": null,
+    "verdict": {
+      "decision": "PASS",
+      "detail": "check-clock.mjs reported 10,010/10,010 cases passed. The new pattern correctly enforces 00–23 hours and 00–59 minutes, rejecting 24:00 and 12:60."
+    },
+    "check": {
+      "passed": true,
+      "detail": "10010/10010 clock cases passed."
+    }
+  }
+].map(t=>({...t,standalone:true,route:'verify',limit:4}));
 let outcome=null;
 let turns=demo, index=0, timer=null, handle=null, generation=0, following=true;
 function pause(){clearInterval(timer);timer=null;set('play',handle?'Latest':'Play')}
 function jump(i){pause();following=false;index=i;paint()}
 function paint(){
  const t=turns[index],n=index+1,isClaude=t.provider==='Claude',next=turns[n],q=t.event?.suggestion||'';
- const simple=!!t.standalone||turns===solo, mixed=t.route==='review'||!simple;
+ const verify=t.route==='verify',simple=!!t.standalone||turns===solo, mixed=verify||t.route==='review'||!simple;
+ document.querySelector('main').classList.toggle('checking',verify);
  const limit=turns===solo?3:(Number.isInteger(t.limit)&&t.limit>=n&&t.limit<=6?t.limit:6);
  const end=outcome&&!next;
  set('goal',turns[0].prompt);set('count','Turn '+n+' / '+limit);
@@ -81,6 +164,26 @@ function paint(){
    const files=t.project?.changes?.length?t.project.folder+' / '+t.project.changes.join(', ')+' · ':'';
    set('reason',files+(next?'The suggestion became the next prompt.':end?outcome.reason:n===limit?'The last suggestion stays unsent.':'Waiting for the next file.'));
  }
+ if(verify){
+   const check=t.check,decision=t.verdict?.decision;
+   $('super').querySelector('small').textContent='Verification';
+   set('verdict',end?outcome.status:decision||(check?(check.passed?'Check passed':'Check failed'):'Testing'));
+   $('verdict').dataset.pass=String(end?outcome.status==='COMPLETE':check?.passed&&decision!=='REVISE'&&decision!=='STOP');
+   if(t.event?.type)set('role',t.role+' · '+t.event.type);
+   set('reason',[t.project?.folder,check?(check.passed?'Tests passed':'Tests failed')+' · '+check.detail:'',end&&outcome.reason!==t.verdict?.detail?outcome.reason:''].filter(Boolean).join('\n'));
+   if(t.source==='verification')set('input','Checking the original goal');
+   if(decision)set('reply',decision+' · '+t.verdict.detail);
+   if(turns===verified&&isClaude){
+     const [intro,source,rest]=t.answer.split('```');
+     const code=document.createElement('code');
+     code.textContent=source.trim().replace(/^file /,'');
+     $('reply').replaceChildren(intro.trim()+'\n',code,rest.trim());
+   }
+   if(next?.source==='verification')set('handoff','Original goal reviewed · No draft sent');
+   if(end)set('handoff',outcome.status==='ERROR'?
+     (outcome.failureStage==='verification'?'Verification failed · No next turn':'Run failed · Delivery unknown'):
+     q?'Run ended · Unsent':'Run ended');
+ }
  if(turns===solo)$('reply').style.font='16px/1.5 Consolas, monospace';else $('reply').style.font='';
  $('back').disabled=index===0;$('forward').disabled=!next;
 }
@@ -91,8 +194,19 @@ $('play').onclick=()=>{
  set('play','Pause');timer=setInterval(()=>{index++;paint();if(index>=turns.length-1)pause()},3500);
 };
 $('back').onclick=()=>jump(Math.max(0,index-1));$('forward').onclick=()=>jump(Math.min(index+1,turns.length-1));
-$('solo').onclick=()=>{turns=turns===solo?demo:solo;set('solo',turns===solo?'Review demo':'Solo coding demo');jump(0)};
-$('home').onclick=()=>{generation++;handle=null;turns=demo;outcome=null;$('solo').hidden=false;set('solo','Solo coding demo');$('home').hidden=true;set('origin','Sample replay');set('note','Illustrative example · No model calls');jump(0)};
+function replay(list){
+ generation++;handle=null;turns=list;const real=list===verified;
+ outcome=real?{status:'COMPLETE',reason:verified.at(-1).verdict.detail}:null;
+ $('solo').hidden=$('verified').hidden=false;$('home').hidden=true;
+ set('verified',real?'Review demo':'Verification replay');
+ set('solo',list===solo?'Review demo':'Solo coding demo');
+ set('origin',real?'Recorded run':'Sample replay');
+ set('note',real?'Claude Sonnet 5.6 · GPT-6.3 Astra · Offline replay':'Illustrative example · No model calls');
+ jump(0);
+}
+$('verified').onclick=()=>replay(turns===verified?demo:verified);
+$('solo').onclick=()=>replay(turns===solo?demo:solo);
+$('home').onclick=()=>replay(verified);
 async function read(folder,name){
  try{
   const h=await folder.getFileHandle(name+'.json'), file=await h.getFile();
@@ -109,7 +223,8 @@ async function poll(folder,token){
    if(x.turn!==i || typeof x.id!=='string' || (i>1&&x.id!==list[0].id) || !['Claude','Codex'].includes(x.provider) ||
      typeof x.prompt!=='string'||typeof x.answer!=='string'||(x.event&&typeof x.event.suggestion!=='string'))throw Error('Unexpected record');
    const v=await read(folder,'decision-'+i);
-   list.push({...x,decision:v?.decision,reason:v?.reason});
+   const check=x.route==='verify'&&x.provider==='Claude'?await read(folder,'check-'+i):x.check;
+   list.push({...x,check,decision:v?.decision,reason:v?.reason});
   }
   if(token!==generation)return;
   if(!list.length){set('note',final?.status==='ERROR'?'Turn failed · Check local console':'Waiting for 1.json · Demo still shown');return}
@@ -124,8 +239,8 @@ $('watch').onclick=async()=>{
  if(!window.showDirectoryPicker){set('note','Folder access requires desktop Edge or Chrome.');return}
  try{
   const dir=await window.showDirectoryPicker({mode:'read'});
-  handle=dir;outcome=null;$('solo').hidden=true;turns=demo;index=0;following=true;$('home').hidden=false;set('origin','Sample replay');pause();paint();poll(dir,++generation);
+  handle=dir;outcome=null;$('solo').hidden=$('verified').hidden=true;turns=demo;index=0;following=true;$('home').hidden=false;set('origin','Sample replay');pause();paint();poll(dir,++generation);
  }catch(e){if(e.name!=='AbortError')set('note','Folder access unavailable. Try opening locally in Edge.')}
 };
-paint();
+replay(verified);
 </script></body></html>

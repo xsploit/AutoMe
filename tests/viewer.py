@@ -12,6 +12,16 @@ with sync_playwright() as pw:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('request', lambda r: external.append(r.url) if not r.url.startswith('file:') else None)
         page.goto((root/'AutoMe.html').as_uri())
+        assert page.locator('#steps button').count()==4
+        expect(page.locator('#reason')).to_contain_text('1450/10010')
+        for i in range(1,4):
+            draft=page.locator('#draft').text_content()
+            page.locator('#forward').click()
+            expect(page.locator('#input')).to_have_text('Prompt · '+draft)
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        expect(page.locator('#verdict')).to_have_text('COMPLETE')
+        expect(page.locator('#reason')).to_contain_text('10010/10010')
+        page.locator('#verified').click()
         assert page.locator('#steps button').count()==6
         for i in range(6):
             page.locator('#steps button').nth(i).click()
@@ -47,8 +57,26 @@ with sync_playwright() as pw:
         assert page.locator('#reply img').count()==0 and '<img' in page.locator('#reply').inner_text()
         page.evaluate("fixture['2']={id:'demo',turn:2,provider:'Codex',prompt:'Next?',answer:'Reviewed'}")
         expect(page.locator('#reply')).to_have_text('Reviewed', timeout=6000)
+        page.evaluate("""() => {
+          const check={passed:true,detail:'10010/10010 clock cases passed.'};
+          Object.assign(fixture['1'],{standalone:true,route:'verify',project:{folder:'project-1'}});
+          fixture['check-1']=check;
+          Object.assign(fixture['2'],{standalone:true,route:'verify',check,source:'verification',verdict:{decision:'PASS',detail:'All cases pass'}});
+          fixture.result={session:'demo',status:'COMPLETE',reason:'Verified'};
+        }""")
+        expect(page.locator('#verdict')).to_have_text('COMPLETE',timeout=6000)
+        expect(page.locator('#reason')).to_contain_text('10010/10010')
+        expect(page.locator('#reply')).to_have_text('PASS · All cases pass')
+        page.evaluate("fixture.result.status='ERROR'")
+        expect(page.locator('#handoff')).to_contain_text('Delivery unknown',timeout=6000)
+        page.evaluate("fixture.result.failureStage='verification'")
+        expect(page.locator('#handoff')).to_contain_text('No next turn',timeout=6000)
+        page.locator('#back').click()
+        expect(page.locator('#handoff')).to_contain_text('No draft sent')
+        expect(page.locator('#reason')).to_contain_text('project-1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.locator('#home').click()
-        assert page.locator('#origin').inner_text()=='SAMPLE REPLAY'
+        assert page.locator('#origin').inner_text()=='RECORDED RUN'
         assert not external and not errors,(external,errors)
         print('PASS',width,'replay, steps, simulated folder updates, text-only display, no network')
         page.close()

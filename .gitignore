@@ -14,3 +14,5 @@ relay/obj/
 t3-autome/runs/
 dist/
 .env*
+.taskgraph/
+reviews/

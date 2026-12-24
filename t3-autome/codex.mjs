@@ -10,7 +10,7 @@ export function bindSample(sample,thread,turn){
   if(!/[\p{L}\p{N}]/u.test(suggestion)||suggestion.trimStart().startsWith('Delegated task')||/^Update on pull request #\d+(?: \(|[,:])/i.test(suggestion))return null;
   return {type:'thread/sample',threadId:thread,sourceTurnId:turn,responseId:sample.responseId,suggestion};
 }
-export async function codexTurn({dir,prompt,instructions,cli,resume},spawnProvider=spawn){
+export async function codexTurn({dir,prompt,instructions,cli,resume,outputSchema},spawnProvider=spawn){
   const env={...process.env};
   for(const key in env)if(/^(T3_|T3CODE_|CODEX_)/.test(key) && key!=='CODEX_HOME')delete env[key];
   const proc=spawnProvider(cli,['app-server','-c','features.shell_tool=false','-c','features.unified_exec=false','-c','web_search="disabled"'],{windowsHide:true,cwd:dir,env,stdio:['pipe','pipe','ignore']});
@@ -46,7 +46,7 @@ export async function codexTurn({dir,prompt,instructions,cli,resume},spawnProvid
     if(resume&&setup.thread.id!==resume)throw Error('Codex changed threads');
     if(setup.sandbox.type!=='readOnly'||setup.approvalPolicy!=='never')throw Error('Read-only policy missing');
     const threadId=setup.thread.id;
-    const started=await rpc(3,'turn/start',{threadId,input:[{type:'text',text:prompt,text_elements:[]}],effort:'low'});
+    const started=await rpc(3,'turn/start',{threadId,input:[{type:'text',text:prompt,text_elements:[]}],effort:'low',outputSchema});
     const expectedTurnId=started.turn.id;
     let answer='';
     for(;;){
@@ -54,7 +54,7 @@ export async function codexTurn({dir,prompt,instructions,cli,resume},spawnProvid
       if(p?.threadId!==threadId)continue;
       if(evt.method==='item/completed'&&p.turnId===expectedTurnId&&p.item.type==='agentMessage')answer=p.item.text;
       if(evt.method==='turn/completed'&&p.turn.id===expectedTurnId){
-        if(p.turn.status!=='completed'||!answer.trim())throw Error('Codex did not complete a text reply');
+        if(p.turn.status!=='completed'||!answer.trim())throw Error('Codex did not complete a text reply. Check the app-server version and model. '+String(p.turn.error?.message??'').slice(0,160));
         break;
       }
     }

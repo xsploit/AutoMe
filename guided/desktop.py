@@ -1,5 +1,5 @@
 """Windows desktop, transcript and prediction checks used by Guided mode."""
-import argparse, datetime, json, os, re, subprocess, time
+import datetime, json, os, re, subprocess
 from pathlib import Path
 BASE=Path(__file__).resolve().parent
 ID=r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
@@ -72,9 +72,3 @@ def send(root,window,expected):
     check(root)
     write(root/f'message{n}.txt',expected[-1])
     compose(root,window,n,'-Submit')
-def screen_read(root,window):
-    reader=BASE.parent/'plugins/autome/capture.ps1'
-    output=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-File',str(reader),'-Owner',str(int(read(root/'desktop.pid'))),'-Window',str(window)],check=True,timeout=20,stdout=subprocess.PIPE,encoding='utf8')
-    data=json.loads(output.stdout)
-    require(data['first']==data['second'],'Inconsistent screen reads')
-    return data

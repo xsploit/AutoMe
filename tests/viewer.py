@@ -14,11 +14,19 @@ with sync_playwright() as pw:
         page.goto((root/'AutoMe.html').as_uri())
         assert page.locator('#steps button').count()==4
         expect(page.locator('#reason')).to_contain_text('1450/10010')
-        for i in range(1,4):
-            draft=page.locator('#draft').text_content()
-            page.locator('#forward').click()
-            expect(page.locator('#input')).to_have_text('Prompt · '+draft)
+        for i in range(4):
+            if i:
+                draft=page.locator('#draft').text_content()
+                page.locator('#forward').click()
+                expect(page.locator('#input')).to_have_text('Prompt · '+draft)
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            if width==1000 and os.environ.get('AUTOME_FRAMES'):
+                directory=Path(os.environ['AUTOME_FRAMES'])
+                directory.mkdir(exist_ok=True,parents=True)
+                page.set_viewport_size({'width':1040,'height':830})
+                page.evaluate('window.scrollTo(0,0)')
+                page.screenshot(path=str(directory/f'frame{i}.png'))
+                page.set_viewport_size({'width':width,'height':690})
         expect(page.locator('#verdict')).to_have_text('COMPLETE')
         expect(page.locator('#reason')).to_contain_text('10010/10010')
         page.locator('#verified').click()
@@ -29,10 +37,6 @@ with sync_playwright() as pw:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             if i==2:assert page.locator('#verdict').inner_text()=='CONTINUE'
             if i==5:assert page.locator('#verdict').inner_text()=='STOP'
-            if width==1000 and os.environ.get('AUTOME_FRAMES'):
-                directory=Path(os.environ['AUTOME_FRAMES'])
-                directory.mkdir(exist_ok=True,parents=True)
-                page.screenshot(path=str(directory/f'frame{i}.png'))
         page.locator('#play').click()
         assert page.locator('#count').inner_text()=='TURN 1 / 6'
         page.locator('#play').click()

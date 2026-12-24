@@ -28,6 +28,6 @@ Status and the one confirmed suggestion with its thread and turn IDs are saved i
 
 ## Tests and limitations
 
-Tested against desktop 26.1218.5643.0 and bundled codex-cli 0.180.0-alpha.5. On the verified existing-thread run, the response supplied 165 characters. The app confirmed the same source and displayed that text. Independent OCR added a space at one line break. No chat content or account IDs are included in the release.
+Tested against desktop 26.1218.5643.0 and bundled codex-cli 0.180.0-alpha.5. On the verified existing-thread run, the response supplied 165 characters. The app confirmed the same source and displayed that text. No chat content or account IDs are included in the release.
 
 For a local source build use `dotnet build relay -c Release`. To reproduce the isolated protocol tests, install Python 3.10 or later and the .NET 10 SDK, set AUTOME_TEST_CLI to the absolute path to your bundled codex.exe and run `python relay/verify_relay.py`. This exercises fixtures plus a real version and initialize handshake. It sends no model requests. The app-specific prediction method is an internal interface. The general protocol is described in the [app-server documentation](https://developers.openai.com/codex/app-server/).

@@ -1,11 +1,10 @@
 {
   "name": "autome",
-  "version": "0.2.0",
-  "description": "Read one native Codex desktop suggestion with Windows OCR. Preview only.",
+  "version": "0.6.0",
+  "description": "Run direct Claude Code and Codex app-server autocomplete loops from an AutoMe checkout.",
   "skills": "./skills/",
-  "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "AutoMe",
-    "shortDescription": "Preview native autocomplete without sending it."
+    "shortDescription": "Run, review and verify code with direct autocomplete."
   }
 }

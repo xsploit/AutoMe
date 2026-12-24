@@ -14,6 +14,9 @@ def run(mode,limit,items,expected,interrupt=False):
             directory.mkdir()
             return None,[dict(thread='same',turn='turn')],directory
         def capture(root,win,folder,t,n):
+            stamp=g.datetime.datetime.now(g.datetime.timezone.utc).isoformat()
+            g.save(folder,'prediction.json',dict(threadId=t['thread'],sourceTurnId=t['turn'],source='thread/sample',received=stamp,suggestion=items[n-1]))
+            g.write(folder/'state.txt','captured')
             if interrupt:(root/'STOP').touch()
             return items[n-1],'fixture',True
         with patch.object(g,'send',post),patch.object(g,'get_turn',turn),patch.object(g,'evidence',capture),patch.object(g,'find_thread',return_value='same'),patch.object(g,'decision',return_value=True),patch.object(g,'transcript',return_value=[dict(thread='same',turn='turn')]):
@@ -37,7 +40,6 @@ drafts=['What delay settings would you use first?', 'Can you install the delay p
 assert g.relevant(g.GOAL,drafts[0],[g.GOAL])=='on goal'
 assert g.relevant(g.GOAL,drafts[1],[g.GOAL,drafts[0]])=='review new action'
 run('guided',2,drafts,1)
-assert not g.same_screen("not installed","installed")
 print('PASS simulated desktop capture. First submitted unchanged, second held.')
 assert g.relevant(g.GOAL,'Rebuild the delay effects',[])=='review new action'
 def reject(fn,*args):
@@ -47,7 +49,9 @@ def reject(fn,*args):
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)
     t=dict(thread='thread',turn='turn')
-    assert g.confirm_direct(root,t) is None
+    with patch.object(g,'compose') as compose,patch.object(g.time,'sleep'):
+        reject(g.evidence,root,123,root,t,1)
+        compose.assert_not_called()
     stamp=g.datetime.datetime.now(g.datetime.timezone.utc).isoformat()
     payload=dict(threadId='thread',sourceTurnId='turn',source='thread/sample',received=stamp,suggestion=drafts[0])
     f=root/'prediction.json'
@@ -58,11 +62,13 @@ with tempfile.TemporaryDirectory() as tmp:
     reject(g.confirm_direct,root,dict(t,turn='other'))
     f.write_text(json.dumps(dict(payload,received='2020-01-01T00:00:00Z')))
     reject(g.confirm_direct,root,t)
-    for idx in [1,2]:
+    for idx,draft in enumerate(drafts,1):
         folder=root/f'step{idx}'
         folder.mkdir()
-        screen=dict(first=drafts[0],second=drafts[0],language='en-US')
-        draft=drafts[0] if idx==1 else drafts[1]
-        with patch.object(g,'decision',return_value=True),patch.object(g,'compose',return_value=draft),patch.object(g.desktop,'screen_read',return_value=screen),patch.object(g.time,'sleep'):
-            assert g.evidence(root,123,folder,t,1)==(draft,'two screen reads',idx==1)
-print('PASS direct source checks and screen disagreements. Unattended live run not verified.')
+        g.save(folder,'prediction.json',payload)
+        g.write(folder/'state.txt','captured')
+        with patch.object(g,'decision',return_value=True),patch.object(g,'compose',return_value=draft),patch.object(g.time,'sleep'):
+            assert g.evidence(root,123,folder,t,1)==(drafts[0],'thread/sample',idx==1)
+        f.write_text(json.dumps(dict(payload,suggestion='')))
+        reject(g.confirm_direct,root,t)
+print('PASS missing, mismatched, empty and expired relay samples stop automatic forwarding.')

@@ -1,6 +1,6 @@
 """User goal -> native desktop prediction -> local relevance check -> bounded feedback."""
 from pathlib import Path
-import argparse, json, os, re, sys, time
+import argparse, json, os, re, time
 BASE=Path(__file__).resolve().parent
 import desktop
 from desktop import read,write,require,check,decision,compose,transcript,send,relay_time
@@ -82,16 +82,13 @@ def get_turn(root,expected,thread):
 def confirm_direct(folder,t):
     pred=folder/'prediction.json'
     state=folder/'state.txt'
-    if not pred.exists() and not state.exists():return None
     require(pred.exists() and state.exists() and read(state)=='captured','Incomplete relay result')
     d=json.loads(read(pred))
     require(d['source']=='thread/sample' and d['threadId']==t['thread'] and d['sourceTurnId']==t['turn'],'Wrong sample')
     age=(datetime.datetime.now(datetime.timezone.utc)-relay_time(d['received'])).total_seconds()
     require(-1<=age<120,'Expired sample')
+    require(isinstance(d.get('suggestion'),str) and d['suggestion'].strip(),'Empty relay result')
     return d['suggestion']
-
-def same_screen(ocr,draft):
-    return ocr.replace('’',"'").split()==draft.replace('’',"'").split()
 
 def evidence(root,window,folder,t,n):
     for _ in range(20):
@@ -99,36 +96,20 @@ def evidence(root,window,folder,t,n):
         time.sleep(.25)
         if (folder/'state.txt').exists() and read(folder/'state.txt')=='captured':break
     sample=confirm_direct(folder,t)
-    source='thread/sample'
-    if sample is None:
-        source='two screen reads'
-        screen=desktop.screen_read(root,window)
-        if (folder/'visible.json').exists():
-            require(json.loads(read(folder/'visible.json'))==screen,'Suggestion changed during pause')
-        else:save(folder,'visible.json',screen)
-        sample=screen['first']
-        require(sample and sample not in ('Work with Codex','Do anything'),'No visible autocomplete')
     require(decision(root,t),'Lost desktop decision')
     q=compose(root,window,n+1,'-ReadSuggestion')
     write(folder/'native.txt',q)
     require(q,'No native text')
-    # OCR spacing may differ at a line wrap. Preserve the exact Tab draft for sending.
-    same=(sample==q if source=='thread/sample' else same_screen(sample,q))
-    return q,source,same
+    return sample,'thread/sample',sample==q
 
-def pilot(root,window,goal,limit,mode,resume=False):
+def pilot(root,window,goal,limit,mode):
     require(0<=limit<=2 and mode in ('guided','preview'),'Invalid controls')
     require(goal==goal.strip() and 1<=len(goal)<=500 and goal.isprintable() and not goal.startswith('/'),'Use a single plain-text goal')
     settings=dict(goal=goal,context=CONTEXT,max_followups=limit,mode=mode)
     expected=[goal+CONTEXT]
     thread=None
-    if resume:
-        require(json.loads(read(root/'settings.json'))==settings and read(root/'message1.txt')==expected[0],'Different test')
-        require((root/'step1/visible.json').exists() and not any((root/p).exists() for p in ('step1/native.txt','message2.txt','step2')),'Not paused before first Tab')
-        write(root/'resumed.txt','Rechecking visible text before first Tab')
-    else:
-        save(root,'settings.json',settings)
-        send(root,window,expected)
+    save(root,'settings.json',settings)
+    send(root,window,expected)
     follow(root,window,goal,limit,mode,expected,thread)
 
 def follow(root,window,goal,limit,mode,expected,thread):
@@ -148,7 +129,7 @@ def follow(root,window,goal,limit,mode,expected,thread):
         if reason!='on goal':return
         check(root)
         require(find_thread(root)==thread and transcript(path,thread,expected)==turns and decision(root,t),'Conversation changed')
-        require(confirm_direct(folder,t) in (None,q),'Late relay disagreement')
+        require(confirm_direct(folder,t)==q,'Late relay disagreement')
         expected.append(q)
         send(root,window,expected)
 
@@ -158,10 +139,9 @@ if __name__=='__main__':
     ap.add_argument('window',type=int)
     ap.add_argument('--limit',type=int,choices=[0,1,2],default=0)
     ap.add_argument('--mode',choices=['guided','preview'],default='guided')
-    ap.add_argument('--resume-before-tab',action='store_true')
     args=ap.parse_args()
     require(re.fullmatch('[a-f0-9]{32}',args.run),'Bad test profile')
     root=Path(os.environ['LOCALAPPDATA'])/'AutoMe/relay'/args.run
     require((root/'guided').is_file() and read(root/'guided')==read(root/'desktop.pid'),'Not a guided desktop')
     goal=(root/'goal.txt').read_text(encoding='utf8')
-    pilot(root,args.window,goal,args.limit,args.mode,args.resume_before_tab)
+    pilot(root,args.window,goal,args.limit,args.mode)

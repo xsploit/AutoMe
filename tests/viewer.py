@@ -27,6 +27,13 @@ with sync_playwright() as pw:
         assert page.locator('#count').inner_text()=='TURN 1 / 6'
         page.locator('#play').click()
         assert page.locator('#play').inner_text()=='Play'
+        page.locator('#solo').click()
+        assert page.locator('#steps button').count()==3
+        page.locator('#forward').click()
+        assert 'project-2' in page.locator('#reason').inner_text()
+        assert page.locator('#who').inner_text()=='Claude'
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.locator('#solo').click()
         page.evaluate("""() => {
           window.fixture = {'1':{id:'demo',turn:1,provider:'Claude',prompt:'Sample',answer:'<img onerror=alert(1)>',event:{suggestion:'Next?'}}};
           window.showDirectoryPicker=async()=>({getFileHandle:async name=>{

@@ -18,10 +18,11 @@ test('Claude events bind and fail closed',()=>{
 });
 test('Codex requires matching source and response ID, preserves silence',()=>{
  const e={text:'  verify timing  ',sourceTurnId:'a',responseId:'r'};
- assert.equal(bindSample(e,'b','a').suggestion,'verify timing');
+ assert.equal(bindSample(e,'b','a').suggestion,e.text);
  assert.throws(()=>bindSample(e,'b','c'));
  assert.throws(()=>bindSample({...e,responseId:''},'b','a'));
  assert.equal(bindSample({...e,text:''},'b','a'),null);
+ assert.equal(bindSample(null,'b','a'),null);
 });
 test('no invented automatic followup or seventh turn',async()=>{
  const base=mkdtempSync(join(tmpdir(),'autome-test-')),session=randomUUID(),dir=join(base,'runs',session);
@@ -33,7 +34,7 @@ test('no invented automatic followup or seventh turn',async()=>{
 });
 import vm from 'node:vm';
 const script=readFileSync(new URL('./autome-guided.ts',import.meta.url),'utf8').replace(/^import .*$/gm,'');
-function simulate({mode='gpt',next=i=>'test '+i,decision='CONTINUE',reply,wrong=false,agentResult}={}){
+function simulate({mode='gpt',next=i=>'test '+i,decision='CONTINUE',reply,wrong=false,code=false,agentResult}={}){
  const approvals=[],checks=[],inputs=[],dir=mkdtempSync(join(tmpdir(),'autome-sim-'));
  const id=randomUUID();mkdirSync(join(dir,'runs',id),{recursive:true});
  let job;
@@ -46,11 +47,12 @@ function simulate({mode='gpt',next=i=>'test '+i,decision='CONTINUE',reply,wrong=
  };
  const ctx={T3,Effect:{sync:f=>f,promise:f=>f,fn:f=>f},Schema:{Struct:x=>x,optional:x=>x},Option:{isNone:x=>!x},join,homedir:()=>dir,readFileSync:()=>dir,writeFileSync,randomUUID:()=>id};
  vm.runInNewContext(script,ctx);
- ctx.execute=({turn,prompt,human})=>{
+ ctx.execute=({turn,prompt,human,code:active})=>{
+  assert.equal(active,code);
   inputs.push([prompt,human]);
   return JSON.stringify({id:wrong?'other':id,turn,prompt,answer:'ok',event:{suggestion:next(turn)}});
  };
- const result=job({goal:'test zero',mode}).next().value;
+ const result=job({goal:'test zero',mode,code}).next().value;
  return {result,checks,approvals,inputs};
 }
 test('actual workflow gates after three and never exceeds six',()=>{
@@ -104,4 +106,11 @@ test('default mode asks before sending a suggestion',()=>{
  const run=simulate({mode:null});
  assert.equal(run.inputs.length,1);
  assert.deepEqual(run.approvals,['approve-1']);
+});
+
+test('T3 code mode keeps the same review gates and cap',()=>{
+ const x=simulate({code:true});
+ assert.equal(x.inputs.length,6);
+ assert.deepEqual(x.checks,['gpt-decision-3','gpt-decision-6']);
+ assert.equal(simulate({code:true,mode:'each'}).inputs.length,1);
 });

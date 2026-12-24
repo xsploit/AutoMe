@@ -20,7 +20,7 @@ footer p{color:var(--muted);font-size:13px;margin:0}#input{font-size:14px;margin
 </style></head>
 <body><main>
 <header><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#91edc4"/><path d="M9 26L19 10L29 26M14 22H25M24 10L30 10L30 16" fill="none" stroke="#101318" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<div class="brand">AutoMe</div><div id="origin">Sample replay</div><div class="right row"><button id="home" hidden>Back to demo</button><button id="watch">Follow run folder</button></div></header>
+<div class="brand">AutoMe</div><div id="origin">Sample replay</div><div class="right row"><button id="solo">Solo coding demo</button><button id="home" hidden>Back to demo</button><button id="watch">Follow run folder</button></div></header>
 <div class="row kicker"><small>Original goal</small><small id="count" class="right"></small></div><h1 id="goal"></h1>
 <nav aria-label="Choose turn" id="steps"></nav>
 <div id="pair" aria-live="polite">
@@ -29,8 +29,8 @@ footer p{color:var(--muted);font-size:13px;margin:0}#input{font-size:14px;margin
 </div>
 <section id="super"><div><small>GPT supervisor</small><div id="verdict"></div></div><div id="reason"></div></section>
 <footer><button id="play">Play</button><button id="back">← Back</button><button id="forward">Next →</button><p id="note" class="right">Illustrative example · No model calls</p></footer>
-<details><summary>How this works</summary><p>Each prediction is a possible next prompt. Claude and Codex alternate. GPT reviews the run at turns three and six, or earlier if a suggestion is held. The example shows automatic handoffs in GPT mode. The public workflow defaults to asking you first.</p>
-<p>To watch a real run in Edge or Chrome, choose its individual folder under t3-autome/runs. The viewer reads only numbered turn files and decisions locally. No uploads, messages or approvals. The selected folder may contain private text. Reopen the page to disconnect.</p></details>
+<details><summary>How this works</summary><p>In solo mode, a suggestion goes back to the same AI. In review mode, Claude and Codex alternate. GPT reviews the run at turns three and six, or earlier if a suggestion is held. The example shows automatic handoffs in GPT mode. T3 defaults to asking you first. The standalone loop forwards automatically up to your chosen limit.</p>
+<p>To watch a local run in Edge or Chrome, choose its individual folder under t3-autome/runs. The viewer reads only numbered turn files and decisions locally. No uploads, messages or approvals. The selected folder may contain private text. Reopen the page to disconnect.</p></details>
 </main>
 <script>
 const $=id=>document.getElementById(id), set=(id,s)=>$(id).textContent=s;
@@ -44,24 +44,44 @@ const script=[
  ['Big plans? Borrow tools for free.\nScan the code or ask at the desk.','Should we try a longer version too?','STOP','The sign fits two lines and covers both ways to start. The six-turn limit has been reached.']
 ];
 const demo=script.map(([answer,suggestion,decision,reason],i)=>({turn:i+1,provider:i%2?'Codex':'Claude',prompt:i?script[i-1][1]:goal,answer,event:{suggestion},decision,reason}));
+const soloGoal='Write a small label function in JavaScript.';
+const revisions=[
+ ['function label(name) {\n  return "Hello, " + name;\n}','Can you handle a missing name?'],
+ ['function label(name = "friend") {\n  return "Hello, " + name;\n}','Also handle blank spaces.'],
+ ['function label(name = "") {\n  const who = name.trim() || "friend";\n  return "Hello, " + who;\n}','Should we add examples?']
+];
+const solo=revisions.map(([answer,suggestion],i)=>({turn:i+1,route:'claude',provider:'Claude',role:'Worker',prompt:i?revisions[i-1][1]:soloGoal,answer,event:{suggestion},project:{folder:'project-'+(i+1),changes:['label.js']}}));
+let outcome=null;
 let turns=demo, index=0, timer=null, handle=null, generation=0, following=true;
 function pause(){clearInterval(timer);timer=null;set('play',handle?'Latest':'Play')}
 function jump(i){pause();following=false;index=i;paint()}
 function paint(){
  const t=turns[index],n=index+1,isClaude=t.provider==='Claude',next=turns[n],q=t.event?.suggestion||'';
- set('goal',turns[0].prompt);set('count','Turn '+n+' / 6');
- $('steps').replaceChildren(...Array.from({length:6},(_,i)=>{
+ const simple=!!t.standalone||turns===solo, mixed=t.route==='review'||!simple;
+ const limit=turns===solo?3:(Number.isInteger(t.limit)&&t.limit>=n&&t.limit<=6?t.limit:6);
+ const end=outcome&&!next;
+ set('goal',turns[0].prompt);set('count','Turn '+n+' / '+limit);
+ $('steps').style.gridTemplateColumns='repeat('+limit+',1fr)';
+ $('steps').replaceChildren(...Array.from({length:limit},(_,i)=>{
    const b=document.createElement('button'),k=document.createElement('span');
-   k.textContent='0'+(i+1);b.append(k,i%2?'Codex':'Claude');b.disabled=i>=turns.length;
+   k.textContent='0'+(i+1);b.append(k,turns[i]?.provider||(mixed?(i%2?'Codex':'Claude'):t.provider));b.disabled=i>=turns.length;
    b.className=i<index?'done':'';b.setAttribute('aria-current',String(i===index));b.onclick=()=>jump(i);return b
  }));
  $('current').style.setProperty('--accent',isClaude?'var(--peach)':'var(--ice)');
- set('who',t.provider);set('mark',isClaude?'Cl':'Co');set('role',isClaude?'Worker':'Reviewer');
+ set('who',t.provider);set('mark',isClaude?'Cl':'Co');set('role',t.role||(isClaude?'Worker':'Reviewer'));
  set('input',index?'Prompt · '+t.prompt:'');set('reply',t.answer);set('draft',q||'No suggestion received.');
  set('handoff',next ? (next.source==='human'?'Edited by user → ':next.prompt===q?'Passed to ':'New input → ')+next.provider :
- n===6?'Turn limit reached · Unsent':!q?'No handoff':t.decision&&t.decision!=='CONTINUE'?'Held · Unsent':'No handoff recorded');
+ n===limit?'Turn limit reached · Unsent':end?'Stopped · Unsent':!q?'No handoff':t.decision&&t.decision!=='CONTINUE'?'Held · Unsent':'No handoff recorded');
  set('verdict',t.decision|| (n%3===0?'Awaiting decision':'Next check · Turn '+(n<3?3:6)));
  set('reason',t.reason || (n%3===0?'Waiting for a decision record.':'The next prompt comes from the current turn’s autocomplete. A missing or repeated suggestion pauses the run.'));
+ $('super').querySelector('small').textContent=simple?'Loop status':'GPT supervisor';
+ if(!simple&&t.project?.changes?.length)set('reason',t.project.folder+' / '+t.project.changes.join(', ')+' · '+$('reason').textContent);
+ if(simple){
+   set('verdict',next?'Forwarded':end?outcome.status:n===limit?'Turn limit reached':'Awaiting next record');
+   const files=t.project?.changes?.length?t.project.folder+' / '+t.project.changes.join(', ')+' · ':'';
+   set('reason',files+(next?'The suggestion became the next prompt.':end?outcome.reason:n===limit?'The last suggestion stays unsent.':'Waiting for the next file.'));
+ }
+ if(turns===solo)$('reply').style.font='16px/1.5 Consolas, monospace';else $('reply').style.font='';
  $('back').disabled=index===0;$('forward').disabled=!next;
 }
 $('play').onclick=()=>{
@@ -71,7 +91,8 @@ $('play').onclick=()=>{
  set('play','Pause');timer=setInterval(()=>{index++;paint();if(index>=turns.length-1)pause()},3500);
 };
 $('back').onclick=()=>jump(Math.max(0,index-1));$('forward').onclick=()=>jump(Math.min(index+1,turns.length-1));
-$('home').onclick=()=>{generation++;handle=null;turns=demo;$('home').hidden=true;set('origin','Sample replay');set('note','Illustrative example · No model calls');jump(0)};
+$('solo').onclick=()=>{turns=turns===solo?demo:solo;set('solo',turns===solo?'Review demo':'Solo coding demo');jump(0)};
+$('home').onclick=()=>{generation++;handle=null;turns=demo;outcome=null;$('solo').hidden=false;set('solo','Solo coding demo');$('home').hidden=true;set('origin','Sample replay');set('note','Illustrative example · No model calls');jump(0)};
 async function read(folder,name){
  try{
   const h=await folder.getFileHandle(name+'.json'), file=await h.getFile();
@@ -82,6 +103,7 @@ async function read(folder,name){
 async function poll(folder,token){
  try{
   const list=[];
+  const final=await read(folder,'result');
   for(let i=1;i<=6;i++){
    const x=await read(folder,i);if(!x)break;
    if(x.turn!==i || typeof x.id!=='string' || (i>1&&x.id!==list[0].id) || !['Claude','Codex'].includes(x.provider) ||
@@ -90,8 +112,9 @@ async function poll(folder,token){
    list.push({...x,decision:v?.decision,reason:v?.reason});
   }
   if(token!==generation)return;
-  if(!list.length){set('note','Waiting for 1.json · Demo still shown');return}
+  if(!list.length){set('note',final?.status==='ERROR'?'Turn failed · Check local console':'Waiting for 1.json · Demo still shown');return}
   if(following)index=list.length-1;else index=Math.min(index,list.length-1);
+  outcome=final?.session===list[0].id?final:null;
   turns=list;set('origin','Local run');set('note','Read only · '+list.length+' turns on disk');paint();
  }catch(e){if(token===generation)set('note','Cannot read this run yet. Check the folder and its permissions.')}
  finally{if(token===generation)setTimeout(()=>poll(folder,token),1800)}
@@ -101,7 +124,7 @@ $('watch').onclick=async()=>{
  if(!window.showDirectoryPicker){set('note','Folder access requires desktop Edge or Chrome.');return}
  try{
   const dir=await window.showDirectoryPicker({mode:'read'});
-  handle=dir;turns=demo;index=0;following=true;$('home').hidden=false;set('origin','Sample replay');pause();paint();poll(dir,++generation);
+  handle=dir;outcome=null;$('solo').hidden=true;turns=demo;index=0;following=true;$('home').hidden=false;set('origin','Sample replay');pause();paint();poll(dir,++generation);
  }catch(e){if(e.name!=='AbortError')set('note','Folder access unavailable. Try opening locally in Edge.')}
 };
 paint();
